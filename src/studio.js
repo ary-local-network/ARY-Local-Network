@@ -1,6 +1,6 @@
 import { html, redirect, notFound, sameOrigin, esc } from "./util.js";
 import { doc } from "./pages.js";
-import { LABEL, STATUSES, makeSlug, isEditor, canView, canEdit, canDelete, actionsFor, canCreate } from "./content.js";
+import { LABEL, STATUSES, makeSlug, randomCode, isEditor, canView, canEdit, canDelete, actionsFor, canCreate } from "./content.js";
 import { renderBody, ARTCSS } from "./format.js";
 import { upload } from "./media.js";
 
@@ -18,9 +18,16 @@ a.row{color:#fff;text-decoration:none}
 .cprev{max-width:100%;max-height:220px;border-radius:8px;display:block;margin:0 0 10px}
 .hint{font-size:.78rem;margin-top:6px;color:#9ca3af}
 #preview{margin-top:16px;padding:16px;border:1px dashed #33333f;border-radius:8px}
+.sl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.sl input{flex:1;min-width:220px}
 </style>`;
 
 const fmt = (t) => (t ? new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") : "");
+const fmtSecs = (s) => {
+  if (!s) return "—";
+  const t = Math.round(s);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
 
 const fields = (form) => {
   const c = String(form.get("cover") || "");
@@ -37,22 +44,25 @@ function listView(me, rows, status) {
   const chip = (label, v) =>
     `<a class="chip${status === v ? " on" : ""}" href="${v ? `?status=${v}` : "?"}">${label}</a>`;
   const trs = rows
-    .map(
-      (r) => `<tr><td><a class="row" dir="auto" href="/edit/${r.id}">${esc(r.title)}</a></td>
+    .map((r) => {
+      const pub = r.status === "published";
+      return `<tr><td><a class="row" dir="auto" href="/edit/${r.id}">${esc(r.title)}</a></td>
       ${ed ? `<td class="dim">${esc(r.author_name || r.author_email)}</td>` : ""}
       <td><span class="badge s-${r.status}">${LABEL[r.status]}</span></td>
-      <td class="dim">${fmt(r.updated_at)} UTC</td></tr>`
-    )
+      <td class="dim">${pub ? r.views : "—"}</td><td class="dim">${pub ? fmtSecs(r.avg_secs) : "—"}</td>
+      <td class="dim">${fmt(r.updated_at)} UTC</td></tr>`;
+    })
     .join("");
   return doc("Studio", `${X}<div class="wrap">
 <div class="top"><h2>Studio &middot; ${ed ? "All stories" : "My drafts"}</h2>
- ${canCreate(me) ? `<a href="/new"><button type="button">+ New draft</button></a>` : ""}</div>
+ <div class="actions" style="margin:0"><a href="/profile"><button type="button">My profile</button></a>
+ ${canCreate(me) ? `<a href="/new"><button type="button">+ New draft</button></a>` : ""}</div></div>
 ${ed ? `<div class="chips">${chip("All", "")}${STATUSES.map((s) => chip(LABEL[s], s)).join("")}</div>` : ""}
-<div class="tablewrap"><table><tr><th>Title</th>${ed ? "<th>Author</th>" : ""}<th>Status</th><th>Updated</th></tr>
-${trs || `<tr><td colspan="4" class="dim">Nothing here yet.</td></tr>`}</table></div></div>`);
+<div class="tablewrap"><table><tr><th>Title</th>${ed ? "<th>Author</th>" : ""}<th>Status</th><th>Views</th><th>Avg read</th><th>Updated</th></tr>
+${trs || `<tr><td colspan="6" class="dim">Nothing here yet.</td></tr>`}</table></div></div>`);
 }
 
-function editorView(me, a, newsUrl) {
+function editorView(me, a, newsUrl, slinks = []) {
   const isNew = !a;
   const editable = isNew || canEdit(me, a);
   const acts = isNew ? [] : actionsFor(me, a);
@@ -82,10 +92,51 @@ function editorView(me, a, newsUrl) {
     acts.map(([k, l]) => `<button name="do" value="${k}">${esc(l)}</button>`).join("") +
     (!isNew && canDelete(me, a) ? `<button class="danger" name="do" value="delete">Delete</button>` : "");
 
+  const share =
+    a && a.status === "published"
+      ? `<div class="field" style="margin-top:36px"><label>Tracked share links (each click is counted per device)</label>
+         ${slinks
+           .map(
+             (l) => `<div class="sl"><span>${esc(l.label || "Untitled link")}</span>
+             <input readonly value="${esc(newsUrl)}/s/${esc(l.code)}">
+             <span class="dim">${l.clicks} clicks &middot; ${l.devices} devices</span></div>`
+           )
+           .join("")}
+         <form method="post" action="/links/new" class="sl"><input type="hidden" name="article" value="${a.id}">
+           <input name="label" maxlength="60" placeholder="Label, e.g. WhatsApp group">
+           <button>Create link</button></form></div>`
+      : "";
+
   return doc("Studio", `${X}<div class="wrap" style="max-width:820px">
 <div class="top"><h2>${isNew ? "New draft" : "Edit"} ${a ? `<span class="badge s-${a.status}">${LABEL[a.status]}</span>` : ""}</h2>
  <div class="dim"><a href="/">&larr; All stories</a>${a && a.status === "published" ? ` &nbsp; <a href="${newsUrl}/a/${esc(a.slug)}">View live</a>` : ""}</div></div>
-<form method="post" action="${isNew ? "/new" : `/edit/${a.id}`}">${content}<div class="actions">${buttons}</div></form></div>`);
+<form method="post" action="${isNew ? "/new" : `/edit/${a.id}`}">${content}<div class="actions">${buttons}</div></form>${share}</div>`);
+}
+
+function profileView(p, m, newsUrl) {
+  const msg = {
+    saved: ["Saved.", true],
+    bad: ["Handle must be 3-30 letters, numbers or underscores.", false],
+    taken: ["That handle is already taken.", false],
+  }[m];
+  const guess = (p.handle || p.name || "").toLowerCase().replace(/[^a-z0-9_]+/g, "").slice(0, 30);
+  return doc("Profile", `${X}<div class="wrap" style="max-width:640px">
+<div class="top"><h2>My profile</h2><div class="dim"><a href="/">&larr; All stories</a>${p.handle ? ` &nbsp; <a href="${esc(newsUrl)}/by/${esc(p.handle)}">View public page</a>` : ""}</div></div>
+${msg ? `<p style="margin-bottom:14px;color:${msg[1] ? "#86efac" : "#fca5a5"}">${msg[0]}</p>` : ""}
+<form method="post" action="/profile">
+ <div class="field"><label>Photo (JPG, PNG or WebP, max 5 MB)</label>
+  <input type="hidden" name="cover" value="${esc(p.avatar)}">
+  <img id="coverPrev" class="cprev" alt="" ${p.avatar ? `src="/m/${esc(p.avatar)}"` : `style="display:none"`}>
+  <div class="actions" style="margin-top:0"><input type="file" accept="image/jpeg,image/png,image/webp" data-cover>
+  <button type="button" data-cover-clear>Remove</button></div></div>
+ <div class="field"><label>Display name (shown on your stories)</label>
+  <input class="t" dir="auto" name="display_name" maxlength="60" value="${esc(p.display_name)}" placeholder="${esc(p.name)}"></div>
+ <div class="field"><label>Handle (your page will be /by/handle)</label>
+  <input class="t" name="handle" maxlength="30" value="${esc(p.handle || guess)}" required pattern="[a-z0-9_]{3,30}"></div>
+ <div class="field"><label>Bio</label><textarea dir="auto" name="bio" rows="4" maxlength="500">${esc(p.bio)}</textarea></div>
+ <div class="field"><label style="display:flex;gap:8px;align-items:center;color:#fff">
+  <input type="checkbox" name="contact"${p.contact_enabled ? " checked" : ""}> Let readers contact me (your email is only revealed if you reply from your own mail)</label></div>
+ <div class="actions"><button>Save profile</button></div></form></div>`);
 }
 
 export async function studioRoute(request, url, env, me, newsUrl) {
@@ -102,6 +153,50 @@ export async function studioRoute(request, url, env, me, newsUrl) {
     });
   }
 
+  if (path === "/profile") {
+    if (method === "GET") {
+      const p = await env.DB
+        .prepare("SELECT display_name, name, handle, bio, avatar, contact_enabled FROM users WHERE email = ?")
+        .bind(me.email).first();
+      return html(profileView(p, url.searchParams.get("m"), newsUrl));
+    }
+    if (method === "POST") {
+      if (!sameOrigin(request, url)) return notFound();
+      const f = await request.formData();
+      const handle = String(f.get("handle") || "").trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,30}$/.test(handle)) return redirect("/profile?m=bad");
+      const av = String(f.get("cover") || "");
+      try {
+        await env.DB
+          .prepare("UPDATE users SET display_name=?, handle=?, bio=?, avatar=?, contact_enabled=? WHERE email=?")
+          .bind(
+            String(f.get("display_name") || "").trim().slice(0, 60),
+            handle,
+            String(f.get("bio") || "").trim().slice(0, 500),
+            COVER.test(av) ? av : "",
+            f.get("contact") ? 1 : 0,
+            me.email
+          )
+          .run();
+      } catch {
+        return redirect("/profile?m=taken");
+      }
+      return redirect("/profile?m=saved");
+    }
+  }
+
+  if (path === "/links/new" && method === "POST") {
+    if (!sameOrigin(request, url)) return notFound();
+    const f = await request.formData();
+    const a = await env.DB.prepare("SELECT * FROM articles WHERE id = ?").bind(Number(f.get("article"))).first();
+    if (!a || !canView(me, a) || a.status !== "published") return notFound();
+    await env.DB
+      .prepare("INSERT INTO links (code, article_id, label, created_by) VALUES (?,?,?,?)")
+      .bind(randomCode(7), a.id, String(f.get("label") || "").trim().slice(0, 60), me.email)
+      .run();
+    return redirect(`/edit/${a.id}`);
+  }
+
   if (path === "/" && method === "GET") {
     const sp = url.searchParams.get("status");
     const status = isEditor(me) && STATUSES.includes(sp) ? sp : "";
@@ -111,7 +206,10 @@ export async function studioRoute(request, url, env, me, newsUrl) {
     if (status) { where.push("a.status = ?"); args.push(status); }
     const { results } = await env.DB
       .prepare(
-        `SELECT a.id, a.title, a.status, a.updated_at, a.author_email, u.name AS author_name
+        `SELECT a.id, a.title, a.status, a.updated_at, a.author_email,
+                COALESCE(NULLIF(u.display_name,''), u.name) AS author_name,
+                (SELECT COUNT(*) FROM view_events v WHERE v.article_id = a.id) AS views,
+                (SELECT AVG(v.secs) FROM view_events v WHERE v.article_id = a.id AND v.secs >= 5) AS avg_secs
          FROM articles a LEFT JOIN users u ON u.email = a.author_email
          ${where.length ? "WHERE " + where.join(" AND ") : ""}
          ORDER BY a.updated_at DESC LIMIT 100`
@@ -129,7 +227,7 @@ export async function studioRoute(request, url, env, me, newsUrl) {
       const f = fields(await request.formData());
       const r = await env.DB
         .prepare("INSERT INTO articles (slug, title, summary, body, cover, author_email) VALUES (?,?,?,?,?,?)")
-        .bind(makeSlug(f.title), f.title, f.summary, f.body, f.cover, me.email)
+        .bind(makeSlug(), f.title, f.summary, f.body, f.cover, me.email)
         .run();
       return redirect(`/edit/${r.meta.last_row_id}`);
     }
@@ -140,7 +238,21 @@ export async function studioRoute(request, url, env, me, newsUrl) {
     const a = await env.DB.prepare("SELECT * FROM articles WHERE id = ?").bind(Number(m[1])).first();
     if (!a || !canView(me, a)) return notFound();
 
-    if (method === "GET") return html(editorView(me, a, newsUrl));
+    if (method === "GET") {
+      let slinks = [];
+      if (a.status === "published") {
+        slinks = (
+          await env.DB
+            .prepare(
+              `SELECT l.id, l.code, l.label, COUNT(c.id) AS clicks, COUNT(DISTINCT c.vid) AS devices
+               FROM links l LEFT JOIN link_clicks c ON c.link_id = l.id
+               WHERE l.article_id = ? GROUP BY l.id ORDER BY l.created_at DESC`
+            )
+            .bind(a.id).all()
+        ).results;
+      }
+      return html(editorView(me, a, newsUrl, slinks));
+    }
 
     if (method === "POST") {
       if (!sameOrigin(request, url)) return notFound();
@@ -150,6 +262,9 @@ export async function studioRoute(request, url, env, me, newsUrl) {
       if (act === "delete") {
         if (canDelete(me, a)) {
           await env.DB.batch([
+            env.DB.prepare("DELETE FROM link_clicks WHERE link_id IN (SELECT id FROM links WHERE article_id = ?)").bind(a.id),
+            env.DB.prepare("DELETE FROM links WHERE article_id = ?").bind(a.id),
+            env.DB.prepare("DELETE FROM view_events WHERE article_id = ?").bind(a.id),
             env.DB.prepare("DELETE FROM comments WHERE article_id = ?").bind(a.id),
             env.DB.prepare("DELETE FROM articles WHERE id = ?").bind(a.id),
           ]);
@@ -159,9 +274,14 @@ export async function studioRoute(request, url, env, me, newsUrl) {
 
       if (form.has("title") && canEdit(me, a)) {
         const f = fields(form);
+        const credit = isEditor(me) && me.email !== a.author_email ? 1 : 0;
         await env.DB
-          .prepare("UPDATE articles SET title=?, summary=?, body=?, cover=?, updated_at=strftime('%s','now') WHERE id=?")
-          .bind(f.title, f.summary, f.body, f.cover, a.id)
+          .prepare(
+            `UPDATE articles SET title=?, summary=?, body=?, cover=?,
+             edited_by = CASE WHEN ? = 1 THEN ? ELSE edited_by END,
+             updated_at=strftime('%s','now') WHERE id=?`
+          )
+          .bind(f.title, f.summary, f.body, f.cover, credit, me.email, a.id)
           .run();
       }
 

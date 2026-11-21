@@ -19,6 +19,7 @@ bucket_name = "ary-media"
 
 [vars]
 BASE_DOMAIN = "arynews.me"
+MAIL_FROM = "ARY News <noreply@arynews.me>"
 
 [[d1_databases]]
 binding = "DB"

@@ -75,6 +75,7 @@ export const APP_JS = `
     document.body.replaceWith(d.body);
     if (push) history.pushState(null, "", page.url);
     window.scrollTo(0, 0);
+    track();
   }
 
   async function go(u, push) {
@@ -177,5 +178,44 @@ export const APP_JS = `
     }
     btn.disabled = false;
   });
+    var cur = null, t0 = 0, acc = 0;
+
+  function flush() {
+    if (!cur) return;
+    if (t0) {
+      acc += (Date.now() - t0) / 1000;
+      t0 = document.visibilityState === "visible" ? Date.now() : 0;
+    }
+    var s = Math.floor(acc);
+    if (s < 1 || !cur.id) return;
+    acc -= s;
+    var fd = new FormData();
+    fd.append("id", cur.id);
+    fd.append("s", s);
+    navigator.sendBeacon("/_/t", fd);
+  }
+
+  function track() {
+    flush();
+    cur = null; acc = 0; t0 = 0;
+    var el = document.getElementById("ary-a");
+    if (!el) return;
+    var me = { id: 0 };
+    cur = me;
+    if (document.visibilityState === "visible") t0 = Date.now();
+    var fd = new FormData();
+    fd.append("a", el.getAttribute("data-a"));
+    fetch("/_/v", { method: "POST", body: fd, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { if (j && j.id) me.id = j.id; })
+      .catch(function () {});
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!cur) return;
+    if (document.visibilityState === "hidden") flush(); else t0 = Date.now();
+  });
+  window.addEventListener("pagehide", flush);
+  track();
 })();
 `;

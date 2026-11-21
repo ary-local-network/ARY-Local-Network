@@ -2,11 +2,14 @@ import { serveMedia, STUDIO_JS } from "./media.js";
 import { commentRoute } from "./comments.js";
 import { html, redirect, notFound, sameOrigin, getCookie } from "./util.js";
 import { readUser, login, callback, logout } from "./auth.js";
-import { ROLES, atLeast, canManage } from "./roles.js";
 import { consoleView } from "./pages.js";
 import { newsRoute } from "./public.js";
 import { studioRoute } from "./studio.js";
 import { chrome, APP_JS } from "./chrome.js";
+import { ROLES, atLeast, canManage, assignable } from "./roles.js";
+import { recordView, recordTime, trackedLink } from "./track.js";
+import { contactRoute } from "./contact.js";
+import { statsPage, linksPage, linkPage } from "./insights.js";
 
 const PAGE = 50;
 
@@ -18,7 +21,23 @@ const json = (obj, status = 200) =>
 
 async function consoleRoute(request, url, env, me) {
   const path = url.pathname;
+    if (request.method === "GET") {
+    if (path === "/stats") return statsPage(env);
+    if (path === "/links") return linksPage(env);
+    const lm = path.match(/^\/links\/(\d+)$/);
+    if (lm) return linkPage(env, Number(lm[1]));
+  }
 
+  if (path === "/adduser" && request.method === "POST") {
+    if (!sameOrigin(request, url)) return notFound();
+    const form = await request.formData();
+    const email = String(form.get("email") || "").trim().toLowerCase();
+    const role = String(form.get("role") || "");
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && assignable(me).includes(role)) {
+      await env.DB.prepare("INSERT OR IGNORE INTO users (email, role) VALUES (?, ?)").bind(email, role).run();
+    }
+    return redirect("/");
+  }
   if (path === "/" && request.method === "GET") {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
     const role = ROLES.includes(url.searchParams.get("role")) ? url.searchParams.get("role") : "";
@@ -144,6 +163,8 @@ export default {
       });
     }
     if (request.method === "GET" && url.pathname.startsWith("/m/")) return serveMedia(url.pathname, env);
+    if (request.method === "POST" && url.pathname === "/_/v") return recordView(request, url, env);
+    if (request.method === "POST" && url.pathname === "/_/t") return recordTime(request, url, env);
 
     if (url.pathname === "/login" && request.method === "GET") return login(url, env);
     if (url.pathname === "/auth/callback" && request.method === "GET") return callback(request, url, env);
@@ -157,6 +178,9 @@ export default {
     }
 
     const user = await readUser(request, env);
+        if (host === `news.${base}` && request.method === "GET" && url.pathname.startsWith("/s/")) {
+      return trackedLink(request, url, env, user, ctx);
+    }
 
     if (host === `console.${base}`) {
       if (!user) return redirect("/login");
@@ -170,7 +194,10 @@ export default {
       return chrome(await studioRoute(request, url, env, user, links.news), user, links, "studio");
     }
 
-    if (request.method === "POST") return commentRoute(request, url, env, user);
+        if (request.method === "POST") {
+      if (/^\/by\/[a-z0-9_]{3,30}\/contact$/.test(url.pathname)) return contactRoute(request, url, env, user);
+      return commentRoute(request, url, env, user);
+    }
 
     return chrome(await newsRoute(url, env, user, links), user, links, "news");
   },

@@ -44,6 +44,12 @@ export const doc = (title, inner, head = "") => `<!DOCTYPE html>
 
 export const brand = `<h1>ARY <span class="accent">News</span></h1>`;
 
+export const consoleTabs = (active) => `<style>.tabs{display:flex;gap:8px;margin-bottom:20px}.tabs a{padding:6px 14px;border-radius:8px;text-decoration:none;color:#9ca3af;font-size:.95rem}.tabs a.on{background:#1f1f29;color:#fff}</style><div class="tabs">${[
+  ["users", "/", "Users"],
+  ["stats", "/stats", "Stats"],
+  ["links", "/links", "Share links"],
+].map(([k, h, l]) => `<a href="${h}"${active === k ? ' class="on"' : ""}>${l}</a>`).join("")}</div>`;
+
 export const news = (user, links) =>
   doc("ARY News | Coming Soon", `
 <div class="center"><div>${brand}<p>Something new is coming soon.</p></div></div>
@@ -108,7 +114,11 @@ export function consoleView(me, d) {
     .join("");
 
   return doc("Console", `<div class="wrap">
-<div class="top"><h2>Users</h2></div>
+${consoleTabs("users")}
+<form class="search" method="post" action="/adduser" style="margin-bottom:16px">
+  <input name="email" type="email" placeholder="Pre-add a user by email" required>
+  <select name="role">${assignable(me).map((r) => `<option${r === "viewer" ? " selected" : ""}>${r}</option>`).join("")}</select>
+  <button>Add</button></form>
 <form class="search" method="get" action="/">
   <input name="q" value="${esc(d.q)}" placeholder="Search email or name">
   <input type="hidden" name="role" value="${esc(d.role)}"><input type="hidden" name="status" value="${esc(d.status)}">
