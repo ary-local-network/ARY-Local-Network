@@ -1,0 +1,19 @@
+name = "ary-news"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+routes = [
+  { pattern = "arynews.me", custom_domain = true },
+  { pattern = "www.arynews.me", custom_domain = true },
+  { pattern = "news.arynews.me", custom_domain = true },
+  { pattern = "console.arynews.me", custom_domain = true },
+  { pattern = "studio.arynews.me", custom_domain = true }
+]
+
+[vars]
+BASE_DOMAIN = "arynews.me"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ary-db"
+database_id = "5b79c639-0710-47c0-8514-5430528f0074"
