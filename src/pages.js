@@ -37,10 +37,10 @@ form.inl{display:inline-flex;gap:6px;margin-right:8px}
 .pager{display:flex;gap:16px;margin-top:16px}
 `;
 
-export const doc = (title, inner) => `<!DOCTYPE html>
+export const doc = (title, inner, head = "") => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title><style>${CSS}</style></head><body>${inner}</body></html>`;
+<title>${esc(title)}</title>${head}<style>${CSS}</style></head><body>${inner}</body></html>`;
 
 export const brand = `<h1>ARY <span class="accent">News</span></h1>`;
 
@@ -62,6 +62,7 @@ export const studio = (user, newsUrl) =>
 <p><a href="${newsUrl}">Back to news</a></p></div></div>`);
 
 // ---------- console ----------
+
 export function consoleView(me, d) {
   const qs = (over = {}) => {
     const p = new URLSearchParams();
@@ -72,9 +73,7 @@ export function consoleView(me, d) {
   };
   const hid = (email) =>
     `<input type="hidden" name="email" value="${esc(email)}"><input type="hidden" name="back" value="${esc(qs())}">`;
-
   const fmt = (t) => (t ? new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never");
-
   const chip = (label, count, over, on) =>
     `<a class="chip${on ? " on" : ""}" href="${esc(qs({ ...over, page: "" }))}">${label} ${count}</a>`;
 
@@ -92,26 +91,24 @@ export function consoleView(me, d) {
       const blocked = u.status === "blocked";
       let actions = `<span class="dim">${self ? "you" : "&mdash;"}</span>`;
       if (!self && canManage(me, u)) {
-        actions = `<form method="post" action="/role" class="inl">${hid(u.email)}
+        actions = `<form method="post" action="/role" class="inl" data-ajax data-kind="role">${hid(u.email)}
           <select name="role">${assignable(me)
             .map((r) => `<option${r === u.role ? " selected" : ""}>${r}</option>`)
             .join("")}</select><button>Save</button></form>
-          <form method="post" action="/status" class="inl">${hid(u.email)}
+          <form method="post" action="/status" class="inl" data-ajax data-kind="status">${hid(u.email)}
           <input type="hidden" name="status" value="${blocked ? "active" : "blocked"}">
           <button class="${blocked ? "" : "danger"}">${blocked ? "Unblock" : "Block"}</button></form>`;
       }
       return `<tr class="${blocked ? "blocked" : ""}">
         <td>${esc(u.email)}</td><td>${esc(u.name)}</td>
-        <td><span class="badge r-${esc(u.role)}">${esc(u.role)}</span></td>
-        <td><span class="badge s-${esc(u.status)}">${esc(u.status)}</span></td>
+        <td><span class="badge r-${esc(u.role)}" data-k="role">${esc(u.role)}</span></td>
+        <td><span class="badge s-${esc(u.status)}" data-k="status">${esc(u.status)}</span></td>
         <td class="dim">${fmt(u.last_login)}</td><td>${actions}</td></tr>`;
     })
     .join("");
 
   return doc("Console", `<div class="wrap">
-<div class="top"><h2>Console &middot; Users</h2>
-  <div class="dim">${esc(me.email)} (${esc(me.role)}) &nbsp;
-  <form method="post" action="/logout" style="display:inline"><button class="link">Sign out</button></form></div></div>
+<div class="top"><h2>Users</h2></div>
 <form class="search" method="get" action="/">
   <input name="q" value="${esc(d.q)}" placeholder="Search email or name">
   <input type="hidden" name="role" value="${esc(d.role)}"><input type="hidden" name="status" value="${esc(d.status)}">

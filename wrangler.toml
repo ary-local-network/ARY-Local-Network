@@ -2,6 +2,9 @@ name = "ary-news"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 
+[placement]
+mode = "smart"
+
 routes = [
   { pattern = "arynews.me", custom_domain = true },
   { pattern = "www.arynews.me", custom_domain = true },
@@ -9,6 +12,10 @@ routes = [
   { pattern = "console.arynews.me", custom_domain = true },
   { pattern = "studio.arynews.me", custom_domain = true }
 ]
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "ary-media"
 
 [vars]
 BASE_DOMAIN = "arynews.me"

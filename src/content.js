@@ -2,7 +2,7 @@ import { atLeast } from "./roles.js";
 
 export const LABEL = { draft: "Draft", in_review: "In review", published: "Published" };
 export const STATUSES = Object.keys(LABEL);
-
+export const canCreate = (u) => !!u && u.role === "journalist";
 const slugify = (t) =>
   t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "story";
 

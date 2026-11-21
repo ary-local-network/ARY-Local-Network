@@ -1,11 +1,20 @@
-import { html, redirect, notFound, sameOrigin } from "./util.js";
+import { serveMedia, STUDIO_JS } from "./media.js";
+import { commentRoute } from "./comments.js";
+import { html, redirect, notFound, sameOrigin, getCookie } from "./util.js";
 import { readUser, login, callback, logout } from "./auth.js";
 import { ROLES, atLeast, canManage } from "./roles.js";
 import { consoleView } from "./pages.js";
 import { newsRoute } from "./public.js";
 import { studioRoute } from "./studio.js";
+import { chrome, APP_JS } from "./chrome.js";
 
 const PAGE = 50;
+
+const json = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
 
 async function consoleRoute(request, url, env, me) {
   const path = url.pathname;
@@ -27,18 +36,18 @@ async function consoleRoute(request, url, env, me) {
     if (role) { where.push("role = ?"); args.push(role); }
     if (status) { where.push("status = ?"); args.push(status); }
 
-    const { results } = await env.DB
-      .prepare(
-        `SELECT email, name, role, status, last_login FROM users
-         ${where.length ? "WHERE " + where.join(" AND ") : ""}
-         ORDER BY COALESCE(last_login, 0) DESC, created_at DESC LIMIT ? OFFSET ?`
-      )
-      .bind(...args, PAGE + 1, page * PAGE)
-      .all();
+    // one round trip to D1 instead of two
+    const [list, counts] = await env.DB.batch([
+      env.DB
+        .prepare(
+          `SELECT email, name, role, status, last_login FROM users
+           ${where.length ? "WHERE " + where.join(" AND ") : ""}
+           ORDER BY COALESCE(last_login, 0) DESC, created_at DESC LIMIT ? OFFSET ?`
+        )
+        .bind(...args, PAGE + 1, page * PAGE),
+      env.DB.prepare("SELECT role, status, COUNT(*) AS n FROM users GROUP BY role, status"),
+    ]);
 
-    const counts = await env.DB
-      .prepare("SELECT role, status, COUNT(*) AS n FROM users GROUP BY role, status")
-      .all();
     const byRole = {};
     let total = 0, blocked = 0;
     for (const c of counts.results) {
@@ -46,40 +55,71 @@ async function consoleRoute(request, url, env, me) {
       total += c.n;
       if (c.status === "blocked") blocked += c.n;
     }
-
     return html(
-      consoleView(me, { users: results.slice(0, PAGE), hasNext: results.length > PAGE, q, role, status, page, byRole, total, blocked })
+      consoleView(me, {
+        users: list.results.slice(0, PAGE), hasNext: list.results.length > PAGE,
+        q, role, status, page, byRole, total, blocked,
+      })
     );
   }
 
   if ((path === "/role" || path === "/status") && request.method === "POST") {
     if (!sameOrigin(request, url)) return notFound();
+    const wantsJson = (request.headers.get("accept") || "").includes("application/json");
     const form = await request.formData();
     const email = String(form.get("email") || "").toLowerCase();
     const back = String(form.get("back") || "");
-    const target = await env.DB.prepare("SELECT email, role FROM users WHERE email = ?").bind(email).first();
+    const target = await env.DB
+      .prepare("SELECT email, role, status FROM users WHERE email = ?").bind(email).first();
 
+    let ok = false;
+    let msg = "Not allowed";
     if (target) {
       if (path === "/role") {
         const role = String(form.get("role") || "");
         if (ROLES.includes(role) && canManage(me, target, role)) {
           await env.DB.prepare("UPDATE users SET role = ? WHERE email = ?").bind(role, email).run();
+          target.role = role; ok = true; msg = `${email} is now ${role}`;
         }
       } else {
         const status = String(form.get("status") || "");
         if (["active", "blocked"].includes(status) && canManage(me, target)) {
           await env.DB.prepare("UPDATE users SET status = ? WHERE email = ?").bind(status, email).run();
+          target.status = status; ok = true; msg = `${email} ${status === "blocked" ? "blocked" : "unblocked"}`;
         }
       }
     }
+    if (wantsJson) return json({ ok, msg, role: target?.role, status: target?.status }, ok ? 200 : 403);
     return redirect("/" + (back.startsWith("?") ? back : ""));
   }
 
   return redirect("/");
 }
 
+// Anonymous news pages are cached at the edge for 60s. Browsers are told not to cache.
+async function cachedNews(url, env, ctx, links) {
+  const n = Math.max(0, parseInt(url.searchParams.get("page") || "0", 10) || 0);
+  const nurl = new URL(url);
+  nurl.search = n ? `?page=${n}` : "";
+  const key = new Request(nurl.toString());
+  const cache = caches.default;
+
+  let res = await cache.match(key);
+  if (!res) {
+    res = await chrome(await newsRoute(nurl, env, null, links), null, links, "news");
+    if (res.status === 200) {
+      const copy = new Response(res.clone().body, res);
+      copy.headers.set("cache-control", "public, s-maxage=60");
+      ctx.waitUntil(cache.put(key, copy));
+    }
+  }
+  const out = new Response(res.body, res);
+  out.headers.set("cache-control", "no-store");
+  return out;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const base = env.BASE_DOMAIN;
     const host = url.hostname;
@@ -93,24 +133,45 @@ export default {
       return Response.redirect(`${links.news}${url.pathname}${url.search}`, 302);
     }
 
+    if (url.pathname === "/_/app.js") {
+      return new Response(APP_JS, {
+        headers: { "content-type": "text/javascript;charset=UTF-8", "cache-control": "public, max-age=300" },
+      });
+    }
+    if (url.pathname === "/_/studio.js") {
+      return new Response(STUDIO_JS, {
+        headers: { "content-type": "text/javascript;charset=UTF-8", "cache-control": "public, max-age=300" },
+      });
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/m/")) return serveMedia(url.pathname, env);
+
     if (url.pathname === "/login" && request.method === "GET") return login(url, env);
     if (url.pathname === "/auth/callback" && request.method === "GET") return callback(request, url, env);
     if (url.pathname === "/logout" && request.method === "POST" && sameOrigin(request, url)) return logout(env);
+
+    if (
+      host === `news.${base}` && request.method === "GET" && !getCookie(request, "session") &&
+      (url.pathname === "/" || /^\/a\/[a-z0-9-]{1,80}$/.test(url.pathname))
+    ) {
+      return cachedNews(url, env, ctx, links);
+    }
 
     const user = await readUser(request, env);
 
     if (host === `console.${base}`) {
       if (!user) return redirect("/login");
       if (!atLeast(user, "manager")) return notFound();
-      return consoleRoute(request, url, env, user);
+      return chrome(await consoleRoute(request, url, env, user), user, links, "console");
     }
 
     if (host === `studio.${base}`) {
       if (!user) return redirect("/login");
       if (!atLeast(user, "journalist")) return notFound();
-      return studioRoute(request, url, env, user, links.news);
+      return chrome(await studioRoute(request, url, env, user, links.news), user, links, "studio");
     }
 
-    return newsRoute(url, env, user, links);
+    if (request.method === "POST") return commentRoute(request, url, env, user);
+
+    return chrome(await newsRoute(url, env, user, links), user, links, "news");
   },
 };
