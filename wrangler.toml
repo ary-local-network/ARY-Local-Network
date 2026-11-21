@@ -2,26 +2,32 @@ name = "ary-news"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 
-[placement]
-mode = "smart"
-
 routes = [
   { pattern = "arynews.me", custom_domain = true },
   { pattern = "www.arynews.me", custom_domain = true },
   { pattern = "news.arynews.me", custom_domain = true },
   { pattern = "console.arynews.me", custom_domain = true },
-  { pattern = "studio.arynews.me", custom_domain = true }
+  { pattern = "studio.arynews.me", custom_domain = true },
+  { pattern = "home.arynews.me", custom_domain = true }
 ]
-
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "ary-media"
 
 [vars]
 BASE_DOMAIN = "arynews.me"
 MAIL_FROM = "ARY News <noreply@arynews.me>"
 
+[placement]
+mode = "smart"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "ary-db"
 database_id = "5b79c639-0710-47c0-8514-5430528f0074"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "ary-media"

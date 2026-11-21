@@ -10,6 +10,7 @@ import { ROLES, atLeast, canManage, assignable } from "./roles.js";
 import { recordView, recordTime, trackedLink } from "./track.js";
 import { contactRoute } from "./contact.js";
 import { statsPage, linksPage, linkPage } from "./insights.js";
+import { landing } from "./landing.js";
 
 const PAGE = 50;
 
@@ -152,6 +153,11 @@ export default {
       return Response.redirect(`${links.news}${url.pathname}${url.search}`, 302);
     }
 
+        if (host === `home.${base}`) {
+      if (url.pathname === "/") return landing(links);
+      if (/^\/[\w-]+\.mp4$/.test(url.pathname)) return env.ASSETS.fetch(request);
+      return Response.redirect(`https://home.${base}/`, 302);
+    }
     if (url.pathname === "/_/app.js") {
       return new Response(APP_JS, {
         headers: { "content-type": "text/javascript;charset=UTF-8", "cache-control": "public, max-age=300" },
