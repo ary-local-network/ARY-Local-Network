@@ -1,5 +1,6 @@
 import { esc } from "./util.js";
 import { atLeast } from "./roles.js";
+import { THEME_CSS } from "./theme.js";
 
 const CSS = `
 .nav{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:6px;padding:10px 20px;background:rgba(11,11,15,.9);backdrop-filter:blur(8px);border-bottom:1px solid #20202a}
@@ -31,7 +32,7 @@ export function navHtml(user, links, section) {
        <form method="post" action="/logout"><button class="link">Sign out</button></form>`
     : `<a class="l" href="/login">Sign in</a>`;
     const extra = section === "studio" ? `<script src="/_/studio.js" defer></script>` : "";
-  return `<style>${CSS}</style><nav class="nav"><a class="logo" href="${links.news}">ARY <span class="accent">News</span></a>${items.join("")}<span class="sp"></span>${right}</nav><script src="/_/app.js" defer></script>${extra}`;
+    return `<style>${CSS}${THEME_CSS}</style><nav class="nav"><a class="logo" href="${links.news}">ARY <span class="accent">News</span></a>${items.join("")}<span class="sp"></span><button type="button" class="theme" data-theme-toggle aria-label="Switch light or dark mode"></button>${right}</nav><script src="/_/app.js" defer></script>${extra}`;
 }
 
 // Inserts the nav into any 200 HTML response.
@@ -217,5 +218,15 @@ export const APP_JS = `
   });
   window.addEventListener("pagehide", flush);
   track();
+    document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-theme-toggle]");
+    if (!b) return;
+    var root = document.documentElement;
+    var light = root.getAttribute("data-theme") !== "light";
+    if (light) root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+    var base = location.hostname.split(".").slice(-2).join(".");
+    document.cookie = "theme=" + (light ? "light" : "dark") + "; Path=/; Domain=." + base +
+      "; Max-Age=31536000; SameSite=Lax; Secure";
+  });
 })();
 `;

@@ -11,6 +11,7 @@ import { recordView, recordTime, trackedLink } from "./track.js";
 import { contactRoute } from "./contact.js";
 import { statsPage, linksPage, linkPage } from "./insights.js";
 import { landing } from "./landing.js";
+import { applyTheme } from "./theme.js";
 
 const PAGE = 50;
 
@@ -138,7 +139,7 @@ async function cachedNews(url, env, ctx, links) {
   return out;
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const base = env.BASE_DOMAIN;
@@ -206,5 +207,10 @@ export default {
     }
 
     return chrome(await newsRoute(url, env, user, links), user, links, "news");
+  },
+};
+export default {
+  async fetch(request, env, ctx) {
+    return applyTheme(await worker.fetch(request, env, ctx), request, env);
   },
 };
