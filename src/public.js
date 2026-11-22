@@ -56,7 +56,12 @@ const person = (name, handle) =>
 const kicker = (r) =>
   r.cat_slug ? `<a class="kicker" href="/section/${esc(r.cat_slug)}">${esc(r.cat_name)}</a>` : "";
 
-const frame = (title, inner, head = "") => doc(title, `${X}<div class="site">${inner}</div>`, head);
+const frame = (title, inner, head = "") =>
+  doc(
+    title,
+    `${X}<div class="site">${inner}<p class="dim" style="margin-top:48px;font-size:.85rem"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/rss.xml">RSS</a></p></div>`,
+    head
+  );
 
 // Section pills + search box. `active` is "" for Latest, a section slug, or null for none.
 const bar = (cats, active, q = "") => `<div class="secbar"><a href="/"${active === "" ? ' class="on"' : ""}>Latest</a>${cats
@@ -327,11 +332,11 @@ export async function newsRoute(url, env, user, links) {
           ${shareRow(a.title, `${links.news}/a/${slug}`)}
           <div class="text">${renderBody(a.body)}</div>
           ${a.editor_name ? `<p class="credit">Edited by ${person(a.editor_name, a.editor_handle)}</p>` : ""}</article>
-         ${commentsView(cm.results, user, slug, url.searchParams.get("c") === "slow", url.searchParams.get("r") === "1")}
+           ${commentsView(cm.results, user, slug, url.searchParams.get("c") === "slow", url.searchParams.get("r") === "1")}`,
         head
       )
     );
   }
 
-  return redirect("/");
-}
+    return notFound();
+};

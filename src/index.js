@@ -1,18 +1,22 @@
-import { serveMedia, STUDIO_JS } from "./media.js";
-import { commentRoute } from "./comments.js";
 import { html, redirect, notFound, sameOrigin, getCookie } from "./util.js";
 import { readUser, login, callback, logout } from "./auth.js";
+import { ROLES, atLeast, canManage, assignable } from "./roles.js";
 import { consoleView } from "./pages.js";
 import { newsRoute } from "./public.js";
 import { studioRoute } from "./studio.js";
 import { chrome, APP_JS } from "./chrome.js";
-import { ROLES, atLeast, canManage, assignable } from "./roles.js";
+import { serveMedia, STUDIO_JS } from "./media.js";
+import { commentRoute } from "./comments.js";
 import { recordView, recordTime, trackedLink } from "./track.js";
 import { contactRoute } from "./contact.js";
 import { statsPage, linksPage, linkPage } from "./insights.js";
+import { sectionsPage, sectionsAction } from "./sections.js";
 import { landing } from "./landing.js";
 import { applyTheme } from "./theme.js";
-import { sectionsPage, sectionsAction } from "./sections.js";
+import { mailPage, mailSend } from "./mail.js";
+import { docsPage } from "./docs.js";
+import { privacyPage, termsPage } from "./legal.js";
+import { sitemap, rss, robots, favicon } from "./seo.js";
 
 const PAGE = 50;
 
@@ -24,15 +28,18 @@ const json = (obj, status = 200) =>
 
 async function consoleRoute(request, url, env, me) {
   const path = url.pathname;
-    if (request.method === "GET") {
+
+  if (request.method === "GET") {
     if (path === "/stats") return statsPage(env);
     if (path === "/links") return linksPage(env);
     if (path === "/sections") return sectionsPage(env);
+    if (path === "/mail") return mailPage(env, url, me);
     const lm = path.match(/^\/links\/(\d+)$/);
     if (lm) return linkPage(env, Number(lm[1]));
   }
 
   if (path.startsWith("/sections/") && request.method === "POST") return sectionsAction(request, url, env);
+  if (path === "/mail/send" && request.method === "POST") return mailSend(request, url, env, me);
 
   if (path === "/adduser" && request.method === "POST") {
     if (!sameOrigin(request, url)) return notFound();
@@ -44,6 +51,7 @@ async function consoleRoute(request, url, env, me) {
     }
     return redirect("/");
   }
+
   if (path === "/" && request.method === "GET") {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
     const role = ROLES.includes(url.searchParams.get("role")) ? url.searchParams.get("role") : "";
@@ -152,17 +160,24 @@ const worker = {
       news: `https://news.${base}`,
       console: `https://console.${base}`,
       studio: `https://studio.${base}`,
+      docs: `https://docs.${base}`,
     };
 
     if (host === base || host === `www.${base}`) {
       return Response.redirect(`${links.news}${url.pathname}${url.search}`, 302);
     }
 
-        if (host === `home.${base}`) {
+    if (request.method === "GET") {
+      if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico") return favicon();
+      if (url.pathname === "/robots.txt") return robots(host, base, links);
+    }
+
+    if (host === `home.${base}`) {
       if (url.pathname === "/") return landing(links);
       if (/^\/[\w-]+\.mp4$/.test(url.pathname)) return env.ASSETS.fetch(request);
       return Response.redirect(`https://home.${base}/`, 302);
     }
+
     if (url.pathname === "/_/app.js") {
       return new Response(APP_JS, {
         headers: { "content-type": "text/javascript;charset=UTF-8", "cache-control": "public, max-age=300" },
@@ -174,6 +189,7 @@ const worker = {
       });
     }
     if (request.method === "GET" && url.pathname.startsWith("/m/")) return serveMedia(url.pathname, env);
+
     if (request.method === "POST" && url.pathname === "/_/v") return recordView(request, url, env);
     if (request.method === "POST" && url.pathname === "/_/t") return recordTime(request, url, env);
 
@@ -181,7 +197,12 @@ const worker = {
     if (url.pathname === "/auth/callback" && request.method === "GET") return callback(request, url, env);
     if (url.pathname === "/logout" && request.method === "POST" && sameOrigin(request, url)) return logout(env);
 
-        if (
+    if (host === `news.${base}` && request.method === "GET") {
+      if (url.pathname === "/sitemap.xml") return sitemap(env, links);
+      if (url.pathname === "/rss.xml") return rss(env, links);
+    }
+
+    if (
       host === `news.${base}` && request.method === "GET" && !getCookie(request, "session") &&
       (url.pathname === "/" ||
         /^\/a\/[a-z0-9-]{1,80}$/.test(url.pathname) ||
@@ -191,8 +212,14 @@ const worker = {
     }
 
     const user = await readUser(request, env);
-        if (host === `news.${base}` && request.method === "GET" && url.pathname.startsWith("/s/")) {
+
+    if (host === `news.${base}` && request.method === "GET" && url.pathname.startsWith("/s/")) {
       return trackedLink(request, url, env, user, ctx);
+    }
+
+    if (host === `docs.${base}`) {
+      if (url.pathname === "/" && request.method === "GET") return chrome(docsPage(links), user, links, "docs");
+      return notFound();
     }
 
     if (host === `console.${base}`) {
@@ -207,14 +234,18 @@ const worker = {
       return chrome(await studioRoute(request, url, env, user, links.news), user, links, "studio");
     }
 
-        if (request.method === "POST") {
+    if (request.method === "POST") {
       if (/^\/by\/[a-z0-9_]{3,30}\/contact$/.test(url.pathname)) return contactRoute(request, url, env, user);
       return commentRoute(request, url, env, user);
     }
 
+    if (request.method === "GET" && url.pathname === "/privacy") return chrome(privacyPage(), user, links, "news");
+    if (request.method === "GET" && url.pathname === "/terms") return chrome(termsPage(), user, links, "news");
+
     return chrome(await newsRoute(url, env, user, links), user, links, "news");
   },
 };
+
 export default {
   async fetch(request, env, ctx) {
     return applyTheme(await worker.fetch(request, env, ctx), request, env);

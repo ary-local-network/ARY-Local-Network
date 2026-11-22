@@ -37,9 +37,11 @@ form.inl{display:inline-flex;gap:6px;margin-right:8px}
 .pager{display:flex;gap:16px;margin-top:16px}
 `;
 
+
 export const doc = (title, inner, head = "") => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>${esc(title)}</title>${head}<style>${CSS}</style></head><body>${inner}</body></html>`;
 
 export const brand = `<h1>ARY <span class="accent">News</span></h1>`;
@@ -49,6 +51,7 @@ export const consoleTabs = (active) => `<style>.tabs{display:flex;gap:8px;margin
   ["stats", "/stats", "Stats"],
   ["links", "/links", "Share links"],
   ["sections", "/sections", "Sections"],
+  ["mail", "/mail", "Mail"],
 ].map(([k, h, l]) => `<a href="${h}"${active === k ? ' class="on"' : ""}>${l}</a>`).join("")}</div>`;
 
 export const news = (user, links) =>

@@ -1,3 +1,4 @@
+import { notFoundHtml } from "./notfound.js";
 export const enc = new TextEncoder();
 
 export const b64u = (buf) =>
