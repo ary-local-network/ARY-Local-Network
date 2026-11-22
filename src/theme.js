@@ -49,6 +49,17 @@ html[data-theme="light"] .story p,html[data-theme="light"] .art .lede,html[data-
 html[data-theme="light"] .art .text blockquote{color:#374151}
 html[data-theme="light"] .art .text p{color:#1f2937}
 html[data-theme="light"] .art .text a{color:#be123c}
+
+html[data-theme="light"] .secbar a{border-color:#d1d5db;color:#374151}
+html[data-theme="light"] .secbar a.on{background:#e11d2e;border-color:#e11d2e;color:#fff}
+html[data-theme="light"] .hero{border-color:#e5e7eb}
+html[data-theme="light"] .hero h2 a{color:#111827}
+html[data-theme="light"] .hero p{color:#374151}
+
+html[data-theme="light"] .note{background:#fffbeb;border-color:#fcd34d;color:#92400e}
+html[data-theme="light"] .share a{border-color:#d1d5db;color:#374151}
+html[data-theme="light"] .share a.wa{background:#128c4a;border-color:#128c4a;color:#fff}
+
 `;
 
 // Adds data-theme="light" to the page when the visitor's cookie says so.

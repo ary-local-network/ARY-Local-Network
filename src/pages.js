@@ -44,10 +44,11 @@ export const doc = (title, inner, head = "") => `<!DOCTYPE html>
 
 export const brand = `<h1>ARY <span class="accent">News</span></h1>`;
 
-export const consoleTabs = (active) => `<style>.tabs{display:flex;gap:8px;margin-bottom:20px}.tabs a{padding:6px 14px;border-radius:8px;text-decoration:none;color:#9ca3af;font-size:.95rem}.tabs a.on{background:#1f1f29;color:#fff}</style><div class="tabs">${[
+export const consoleTabs = (active) => `<style>.tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}.tabs a{padding:6px 14px;border-radius:8px;text-decoration:none;color:#9ca3af;font-size:.95rem}.tabs a.on{background:#1f1f29;color:#fff}</style><div class="tabs">${[
   ["users", "/", "Users"],
   ["stats", "/stats", "Stats"],
   ["links", "/links", "Share links"],
+  ["sections", "/sections", "Sections"],
 ].map(([k, h, l]) => `<a href="${h}"${active === k ? ' class="on"' : ""}>${l}</a>`).join("")}</div>`;
 
 export const news = (user, links) =>

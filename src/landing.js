@@ -30,7 +30,7 @@ export const landing = (links) =>
 <section>
   <div>
     <h1>The day's news, in one place.</h1>
-    <p class="lead">Stories from our reporters, reviewed by our editors.</p>
+    <p class="lead">Stories from our reporters, Independently published.</p>
     <div class="cta"><a class="btn" href="${links.news}">Read the news</a></div>
   </div>
   <div class="media"><video src="/robot-hands.mp4" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video></div>

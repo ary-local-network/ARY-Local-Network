@@ -29,6 +29,26 @@ export async function commentRoute(request, url, env, user) {
     return redirect(`${back}#comments`);
   }
 
+  const rep = url.pathname.match(/^\/c\/(\d+)\/report$/);
+  if (rep) {
+    const c = await env.DB
+      .prepare("SELECT c.id, c.author_email, a.slug FROM comments c JOIN articles a ON a.id = c.article_id WHERE c.id = ? AND a.status = 'published'")
+      .bind(Number(rep[1])).first();
+    if (!c) return notFound();
+    if (c.author_email !== user.email) {
+      // max 10 reports per hour per user; one report per comment per user
+      const recent = await env.DB
+        .prepare("SELECT COUNT(*) AS n FROM comment_reports WHERE reporter_email = ? AND created_at > strftime('%s','now') - 3600")
+        .bind(user.email).first();
+      if (recent.n < 10) {
+        await env.DB
+          .prepare("INSERT OR IGNORE INTO comment_reports (comment_id, reporter_email) VALUES (?, ?)")
+          .bind(c.id, user.email).run();
+      }
+    }
+    return redirect(`/a/${c.slug}?r=1#comments`);
+  }
+
   const del = url.pathname.match(/^\/c\/(\d+)\/delete$/);
   if (del) {
     const c = await env.DB

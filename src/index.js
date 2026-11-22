@@ -12,6 +12,7 @@ import { contactRoute } from "./contact.js";
 import { statsPage, linksPage, linkPage } from "./insights.js";
 import { landing } from "./landing.js";
 import { applyTheme } from "./theme.js";
+import { sectionsPage, sectionsAction } from "./sections.js";
 
 const PAGE = 50;
 
@@ -26,9 +27,12 @@ async function consoleRoute(request, url, env, me) {
     if (request.method === "GET") {
     if (path === "/stats") return statsPage(env);
     if (path === "/links") return linksPage(env);
+    if (path === "/sections") return sectionsPage(env);
     const lm = path.match(/^\/links\/(\d+)$/);
     if (lm) return linkPage(env, Number(lm[1]));
   }
+
+  if (path.startsWith("/sections/") && request.method === "POST") return sectionsAction(request, url, env);
 
   if (path === "/adduser" && request.method === "POST") {
     if (!sameOrigin(request, url)) return notFound();
@@ -177,9 +181,11 @@ const worker = {
     if (url.pathname === "/auth/callback" && request.method === "GET") return callback(request, url, env);
     if (url.pathname === "/logout" && request.method === "POST" && sameOrigin(request, url)) return logout(env);
 
-    if (
+        if (
       host === `news.${base}` && request.method === "GET" && !getCookie(request, "session") &&
-      (url.pathname === "/" || /^\/a\/[a-z0-9-]{1,80}$/.test(url.pathname))
+      (url.pathname === "/" ||
+        /^\/a\/[a-z0-9-]{1,80}$/.test(url.pathname) ||
+        /^\/section\/[a-z0-9-]{1,60}$/.test(url.pathname))
     ) {
       return cachedNews(url, env, ctx, links);
     }
